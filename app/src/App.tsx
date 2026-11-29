@@ -7,6 +7,10 @@ import StudyPage from './pages/Study'
 import SettingsPage from './pages/Settings'
 import WordsPage from './pages/Words'
 import StudyWordsPage from './pages/StudyWords'
+import { CloudBadge } from './components/CloudPanel'
+import { useEffect } from 'react'
+import { startCloudSync } from './lib/cloud'
+import { useImageJobs } from './lib/imageJobs'
 
 const NAV = [
   { to: '/', label: 'ホーム', icon: '🏠', end: true },
@@ -25,6 +29,7 @@ function Nav() {
           <Link to="/" className="mr-auto whitespace-nowrap text-base font-bold">
             <span className="ko">한</span> フレーズ暗記
           </Link>
+          <CloudBadge />
           <nav className="hidden gap-2 sm:flex">
             {NAV.map((n) => <NavLink key={n.to} to={n.to} end={n.end} className={cls}>{n.label}</NavLink>)}
           </nav>
@@ -49,6 +54,8 @@ function Nav() {
 }
 
 export default function App() {
+  useEffect(() => { startCloudSync() }, [])
+  useImageJobs()
   return (
     <HashRouter>
       <Nav />

@@ -30,6 +30,9 @@ export interface Source extends SyncMeta {
   image?: Blob
   /** 画像の解説 */
   note?: ImageNote
+  /** 画像の解説を Claude で作る状態（スマホで入れた画像はパソコンが作る） */
+  aiStatus?: 'pending' | 'running' | 'done' | 'error'
+  aiError?: string
 }
 
 export interface ImageNote {

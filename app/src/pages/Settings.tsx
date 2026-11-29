@@ -1,6 +1,7 @@
 import { useState } from 'react'
 import { exportSync, importSync } from '../db/db'
 import { deviceId, useSettings } from '../lib/settings'
+import CloudPanel from '../components/CloudPanel'
 
 export default function SettingsPage() {
   const [s, set] = useSettings()
@@ -81,8 +82,10 @@ export default function SettingsPage() {
         <p className="text-xs text-stone-500">覚えた単語＝単語デッキで「覚えた」になった単語＋覚えたフレーズに入っている単語（重複は1つ）</p>
       </section>
 
+      <CloudPanel />
+
       <section className="card space-y-3 text-sm">
-        <h2 className="font-semibold">パソコン ⇄ スマホの同期・バックアップ</h2>
+        <h2 className="font-semibold">同期ファイル・バックアップ（手動）</h2>
         <p className="text-stone-500">
           データはこのブラウザの中だけにあります。片方で「書き出す」→ もう片方で「読み込んで合わせる」と、両方の内容が合わさります（新しい方が残り、消したものは消えたまま）。書き出したファイルはバックアップにもなります。
         </p>

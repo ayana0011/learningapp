@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react'
 import { useNavigate } from 'react-router-dom'
 import { db } from '../db/db'
 import { shrinkImage } from '../lib/image'
+import { runImageJobs } from '../lib/imageJobs'
 
 /** 画像（スクショ・写真）から取り込む */
 export default function ImageImport() {
@@ -45,9 +46,11 @@ export default function ImageImport() {
       const image = await shrinkImage(file)
       const now = Date.now()
       const name = title.trim() || `画像 ${new Date(now).toLocaleDateString('ja-JP')}`
-      const sourceId = await db.sources.add({ title: name, kind: 'image', lines: [], image, createdAt: now })
+      // 解説待ちにしておく。お手伝いプログラムが動いているパソコンが自動で解説を作る（このパソコンならすぐ）
+      const sourceId = await db.sources.add({ title: name, kind: 'image', lines: [], image, createdAt: now, aiStatus: 'pending' })
       const deckId = await db.decks.add({ sourceId: sourceId!, title: name, range: [0, 0], createdAt: now })
-      nav(`/deck/${deckId}/make`)
+      runImageJobs()
+      nav(`/deck/${deckId}`)
     } catch (e) {
       setErr(`画像を読み込めませんでした（${(e as Error).message}）`)
       setBusy(false)
@@ -78,7 +81,7 @@ export default function ImageImport() {
         <h2 className="font-semibold">2. メモ（任意）</h2>
         <input className="input" placeholder="例: ◯◯のインスタのコメント" value={title} onChange={(e) => setTitle(e.target.value)} />
         <div className="flex">
-          <button className="btn-primary ml-auto" disabled={!file || busy} onClick={create}>{busy ? '準備中…' : 'この画像で解説とカードを作る →'}</button>
+          <button className="btn-primary ml-auto" disabled={!file || busy} onClick={create}>{busy ? '準備中…' : 'Claude に解説してもらう →'}</button>
         </div>
       </section>
     </div>

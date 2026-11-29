@@ -48,14 +48,31 @@ db.version(3)
 const SYNCED = ['sources', 'decks', 'cards', 'words'] as const
 type SyncedName = (typeof SYNCED)[number]
 
+// 手元でデータが変わったら知らせる（クラウド同期のきっかけにする）。同期中の書き込みでは知らせない
+const changeListeners = new Set<() => void>()
+let quiet = 0
+export function onLocalChange(fn: () => void) { changeListeners.add(fn); return () => changeListeners.delete(fn) }
+export async function withoutChangeEvents<T>(fn: () => Promise<T>): Promise<T> {
+  quiet++
+  try { return await fn() } finally { quiet-- }
+}
+function notifyChange() { if (!quiet) changeListeners.forEach((fn) => fn()) }
+
 for (const name of SYNCED) {
   const t = db.table(name)
   t.hook('creating', (_pk, obj: { uid?: string; updatedAt?: number }) => {
     obj.uid ??= newUid()
     obj.updatedAt ??= Date.now()
+    notifyChange()
   })
-  t.hook('updating', (mods: object) => ('updatedAt' in mods ? undefined : { updatedAt: Date.now() }))
+  t.hook('updating', (mods: object) => {
+    notifyChange()
+    return 'updatedAt' in mods ? undefined : { updatedAt: Date.now() }
+  })
+  t.hook('deleting', () => notifyChange())
 }
+db.logs.hook('creating', () => notifyChange())
+db.logs.hook('updating', () => { notifyChange() })
 
 /** 削除（同期で復活しないように記録を残す） */
 export async function removeRows(name: SyncedName, ids: number[]) {
@@ -127,7 +144,7 @@ export interface SyncFile {
   version: 2
   device: string
   exportedAt: string
-  sources: (Strip<Source> & { imageData?: string })[]
+  sources: (Strip<Source> & { imageData?: string; hasImage?: boolean })[]
   decks: (Strip<Deck> & { sourceUid?: string })[]
   cards: (Strip<PhraseCard> & { deckUid?: string })[]
   words: (Strip<WordCard> & { examples: (WordExample & { deckUid?: string })[] })[]
@@ -136,7 +153,8 @@ export interface SyncFile {
 }
 
 /** 同期ファイル（バックアップにもなる）。端末ごとの id は uid に置きかえる */
-export async function exportSync(): Promise<SyncFile> {
+export async function exportSync(opts: { images?: boolean } = {}): Promise<SyncFile> {
+  const withImages = opts.images ?? true
   const [sources, decks, cards, words, logs, tombstones] = await Promise.all([
     db.sources.toArray(), db.decks.toArray(), db.cards.toArray(), db.words.toArray(), db.logs.toArray(), db.tombstones.toArray(),
   ])
@@ -151,7 +169,9 @@ export async function exportSync(): Promise<SyncFile> {
     // 画像は JSON に入らないので data URL にする
     sources: await Promise.all(sources.map(async (s) => {
       const { image, ...rest } = strip(s)
-      return image ? { ...rest, imageData: await blobToDataUrl(image) } : rest
+      if (!image) return rest
+      // クラウド同期では画像を別のファイルで送るので、「画像あり」の印だけ付ける
+      return withImages ? { ...rest, imageData: await blobToDataUrl(image) } : { ...rest, hasImage: true }
     })),
     decks: decks.map((d) => ({ ...strip(d), sourceUid: srcUid.get(d.sourceId) })),
     cards: cards.map((c) => ({ ...strip(c), deckUid: deckUid.get(c.deckId) })),
@@ -192,8 +212,10 @@ export async function importSync(file: SyncFile): Promise<SyncResult> {
 
     const srcId = new Map<string, number>()
     for (const s of file.sources) {
-      const { imageData: _d, ...rest } = s
-      const id = await upsert(db.sources as Table<Source, number>, { ...rest, image: images.get(s.uid!) } as Source)
+      const { imageData: _d, hasImage: _h, ...rest } = s
+      // 画像が入っていないファイル（クラウド同期）なら、手元の画像はそのまま残す
+      const localImage = images.has(s.uid!) ? images.get(s.uid!) : (await db.sources.where('uid').equals(s.uid!).first())?.image
+      const id = await upsert(db.sources as Table<Source, number>, { ...rest, image: localImage } as Source)
       if (id !== undefined) srcId.set(s.uid!, id)
     }
     const deckId = new Map<string, number>()

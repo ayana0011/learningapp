@@ -1,6 +1,7 @@
 import { useLiveQuery } from 'dexie-react-hooks'
 import { useEffect, useMemo, useState } from 'react'
-import { addGeneratedCards, addWord, db } from '../db/db'
+import { db } from '../db/db'
+import { saveImageReply } from '../lib/imageJobs'
 import { buildImagePrompt, copyImage, extractImageReply } from '../lib/image'
 import { isLearned } from '../lib/srs'
 import type { Deck, Source } from '../lib/types'
@@ -53,18 +54,9 @@ export default function ImageMake({ deck, source, helper }: { deck: Deck; source
 
   async function save(p: ImageReply | null = parsed) {
     if (!p) return
-    const { items, note } = p
-    if (note) {
-      const lines = note.text.split('\n').map((t) => t.trim()).filter(Boolean).map((text) => ({ text }))
-      await db.sources.update(source.id!, { note, lines })
-      await db.decks.update(deck.id!, { range: [0, lines.length] })
-    }
-    const r = await addGeneratedCards(deck.id!, items)
-    let nw = 0
-    if (allWords) {
-      for (const it of items) for (const w of it.w) { await addWord(w, { sentence: it.k, ja: it.j, deckId: deck.id }); nw++ }
-    }
-    setMsg(`カード ${r.added} 枚${r.skipped ? `（重複 ${r.skipped} 枚はスキップ）` : ''}${nw ? `・単語 ${nw} 語を単語デッキに入れました` : ''}`)
+    const r = await saveImageReply(deck, source, p, allWords)
+    await db.sources.update(source.id!, { aiStatus: 'done', aiError: undefined })
+    setMsg(`カード ${r.added} 枚${r.skipped ? `（重複 ${r.skipped} 枚はスキップ）` : ''}${r.words ? `・単語 ${r.words} 語を単語デッキに入れました` : ''}`)
     setReply('')
   }
 

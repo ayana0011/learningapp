@@ -5,6 +5,8 @@ import { db, removeDeck as removeDeckData, removeRows } from '../db/db'
 import WordChips from '../components/WordChips'
 import NoteView from '../components/NoteView'
 import { useEffect } from 'react'
+import { runImageJobs } from '../lib/imageJobs'
+import { useCloud } from '../lib/cloud'
 import { formatClock } from '../lib/parse'
 import { isLearned } from '../lib/srs'
 import { speakKo, youtubeAt } from '../lib/settings'
@@ -47,6 +49,7 @@ export default function DeckPage() {
           {source?.url && <> · <a className="underline" href={source.url} target="_blank" rel="noreferrer">元の動画</a></>}
         </p>
       </div>
+      {source?.kind === 'image' && source.aiStatus && source.aiStatus !== 'done' && <AiStatus sourceId={source.id!} status={source.aiStatus} error={source.aiError} />}
       {source?.image && <DeckImage blob={source.image} />}
       {source?.note && <NoteView note={source.note} open={false} />}
 
@@ -113,4 +116,31 @@ function DeckImage({ blob }: { blob: Blob }) {
     return () => URL.revokeObjectURL(u)
   }, [blob])
   return url ? <a href={url} target="_blank" rel="noreferrer"><img src={url} alt="" className="max-h-56 rounded-xl border border-stone-200 object-contain dark:border-stone-800" /></a> : null
+}
+
+/** 画像の解説の状態（スマホで入れた画像は、パソコンが作るまで待ち） */
+function AiStatus({ sourceId, status, error }: { sourceId: number; status: 'pending' | 'running' | 'error'; error?: string }) {
+  const cloud = useCloud()
+  const phone = /iPhone|iPad|Android/i.test(navigator.userAgent)
+  if (status === 'running') return <p className="card text-sm">🤖 Claude が解説とカードを作っています…（1〜2分）</p>
+  if (status === 'error') {
+    return (
+      <div className="card space-y-2 text-sm">
+        <p className="text-amber-700 dark:text-amber-400">⚠ 解説を作れませんでした: {error}</p>
+        <button className="btn-ghost" onClick={async () => { await db.sources.update(sourceId, { aiStatus: 'pending', aiError: undefined }); runImageJobs() }}>もう一度</button>
+      </div>
+    )
+  }
+  return (
+    <div className="card space-y-1 text-sm">
+      <p>⏳ Claude の解説待ちです。</p>
+      <p className="text-stone-500">
+        {phone
+          ? cloud.kind === 'idle' || cloud.kind === 'syncing'
+            ? 'パソコンでアプリを開いていて、お手伝いプログラムが動いていると自動で作られ、ここにも届きます。'
+            : 'クラウド同期にログインしておくと、パソコンが自動で解説を作ってここに届けます（設定 → クラウド同期）。'
+          : 'お手伝いプログラム（node ~/learningapp/helper/server.mjs）が動いていると、自動で作られます。'}
+      </p>
+    </div>
+  )
 }
