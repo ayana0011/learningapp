@@ -36,7 +36,9 @@ export default function StudySession<T extends StudyItem>({ title, backTo, load,
   useEffect(() => {
     load().then((all) => {
       const review = all.filter((c) => c.reps > 0)
-      const fresh = all.filter((c) => c.reps === 0).slice(0, settings.newPerSession)
+      const freshAll = all.filter((c) => c.reps === 0)
+      // 0 は上限なし
+      const fresh = settings.newPerSession > 0 ? freshAll.slice(0, settings.newPerSession) : freshAll
       setQueue([...review, ...fresh])
     })
     // eslint-disable-next-line react-hooks/exhaustive-deps

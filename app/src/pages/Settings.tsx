@@ -57,8 +57,8 @@ export default function SettingsPage() {
           </select>
         </label>
         <label className="flex items-center justify-between gap-3">
-          1回の暗記で出す新しいカードの上限
-          <input type="number" min={5} max={200} className="input w-24" value={s.newPerSession} onChange={(e) => set({ newPerSession: Number(e.target.value) || 40 })} />
+          1回の暗記で出す新しいカードの上限（0 = 上限なし）
+          <input type="number" min={0} className="input w-24" value={s.newPerSession} onChange={(e) => set({ newPerSession: Math.max(0, Number(e.target.value) || 0) })} />
         </label>
         <label className="flex items-center justify-between gap-3">
           取り込み時に相づちだけの行を除く
