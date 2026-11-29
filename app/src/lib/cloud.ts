@@ -52,12 +52,17 @@ export async function signOut() {
 
 async function download(path: string): Promise<Blob | null> {
   const { data, error } = await supabase().storage.from(BUCKET).download(path)
-  if (error) {
-    // まだファイルがない（初回）
-    if (/not.?found|404|Object not found/i.test(error.message) || (error as { statusCode?: string }).statusCode === '404') return null
-    throw new Error(`ダウンロードに失敗: ${error.message}`)
+  if (!error) return data
+  // ダウンロードの失敗は中身が {} になることがあるので、元の返事を読んで理由を確かめる
+  let detail: { code?: string; error?: string; message?: string; statusCode?: string } = {}
+  const original = (error as { originalError?: unknown }).originalError
+  if (original instanceof Response) {
+    try { detail = await original.clone().json() } catch { /* 本文なし */ }
   }
-  return data
+  const text = [detail.code, detail.error, detail.message, error.message].filter(Boolean).join(' ')
+  // まだファイルがない（初回）
+  if (/NoSuchKey|not.?found|Object not found/i.test(text) || detail.statusCode === '404') return null
+  throw new Error(`ダウンロードに失敗: ${detail.message || error.message || '不明なエラー'}`)
 }
 
 async function upload(path: string, body: Blob, contentType: string) {
