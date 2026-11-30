@@ -33,6 +33,8 @@ export interface Source extends SyncMeta {
   /** 画像の解説を Claude で作る状態（スマホで入れた画像はパソコンが作る） */
   aiStatus?: 'pending' | 'running' | 'done' | 'error'
   aiError?: string
+  /** 解説を作るときのプロンプト（スマホで入れたとき、パソコンのお手伝いプログラムが使う） */
+  aiPrompt?: string
 }
 
 export interface ImageNote {

@@ -137,7 +137,7 @@ function AiStatus({ sourceId, status, error }: { sourceId: number; status: 'pend
       <p className="text-stone-500">
         {phone
           ? cloud.kind === 'idle' || cloud.kind === 'syncing'
-            ? 'パソコンでアプリを開いていて、お手伝いプログラムが動いていると自動で作られ、ここにも届きます。'
+            ? 'パソコンのお手伝いプログラムが自動で作って、ここに届けます（パソコンの電源が入っていれば1〜2分）。'
             : 'クラウド同期にログインしておくと、パソコンが自動で解説を作ってここに届けます（設定 → クラウド同期）。'
           : 'お手伝いプログラム（node ~/learningapp/helper/server.mjs）が動いていると、自動で作られます。'}
       </p>

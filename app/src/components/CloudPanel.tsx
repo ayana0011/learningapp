@@ -1,4 +1,5 @@
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
+import { helperCloudLogin, helperCloudLogout, helperHealth, type HelperHealth } from '../lib/helper'
 import { signIn, signOut, syncNow, useCloud } from '../lib/cloud'
 
 function ago(t?: number) {
@@ -55,7 +56,48 @@ export default function CloudPanel() {
         <button className="btn-primary" disabled={cloud.kind === 'syncing'} onClick={() => syncNow()}>今すぐ同期</button>
         <button className="btn-ghost" onClick={() => { if (confirm('ログアウトしますか？（この端末のデータは残ります）')) signOut() }}>ログアウト</button>
       </div>
+      <HelperCloud email={cloud.email} />
     </section>
+  )
+}
+
+/** パソコンのお手伝いプログラムにもログインしてもらう（スマホの画像を、アプリを開いていなくても処理するため） */
+function HelperCloud({ email }: { email: string }) {
+  const [health, setHealth] = useState<HelperHealth | null | undefined>(undefined)
+  const [password, setPassword] = useState('')
+  const [busy, setBusy] = useState(false)
+  const [err, setErr] = useState('')
+  const refresh = () => helperHealth().then(setHealth)
+  useEffect(() => { refresh() }, [])
+  // スマホやお手伝いプログラムのないパソコンでは出さない
+  if (!health || /iPhone|iPad|Android/i.test(navigator.userAgent)) return null
+  const c = health.cloud
+  return (
+    <div className="space-y-2 border-t border-stone-200 pt-3 dark:border-stone-800">
+      <h3 className="font-semibold">🤖 このパソコンのお手伝いプログラム</h3>
+      {c?.loggedIn ? (
+        <>
+          <p>{c.email} でクラウドにつながっています。スマホで入れた画像は、アプリを開いていなくても1分以内に解説が作られます。</p>
+          {c.lastError && <p className="text-amber-700 dark:text-amber-400">⚠ {c.lastError}</p>}
+          <button className="btn-ghost" onClick={async () => { await helperCloudLogout(); refresh() }}>お手伝いプログラムのログインを外す</button>
+        </>
+      ) : (
+        <form
+          className="space-y-2"
+          onSubmit={async (e) => {
+            e.preventDefault()
+            setBusy(true)
+            setErr('')
+            try { await helperCloudLogin(email, password); setPassword(''); refresh() } catch (ex) { setErr((ex as Error).message) } finally { setBusy(false) }
+          }}
+        >
+          <p className="text-stone-500">お手伝いプログラムもクラウドにログインすると、スマホで入れた画像を、アプリを開いていなくても自動で解説します。同じパスワードを入れてください（パスワードは保存されません）。</p>
+          <input className="input" type="password" autoComplete="current-password" placeholder={`${email} のパスワード`} value={password} onChange={(e) => setPassword(e.target.value)} required />
+          {err && <p className="text-amber-700 dark:text-amber-400">{err === 'Invalid login credentials' ? 'パスワードが違います' : err}</p>}
+          <button className="btn-primary" disabled={busy}>{busy ? 'ログイン中…' : 'お手伝いプログラムもログイン'}</button>
+        </form>
+      )}
+    </div>
   )
 }
 

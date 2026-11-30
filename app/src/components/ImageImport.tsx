@@ -2,7 +2,10 @@ import { useEffect, useState } from 'react'
 import { useNavigate } from 'react-router-dom'
 import { db } from '../db/db'
 import { shrinkImage } from '../lib/image'
-import { runImageJobs } from '../lib/imageJobs'
+import { processImageSource } from '../lib/imageJobs'
+import { buildImagePrompt } from '../lib/image'
+import { helperAvailable } from '../lib/helper'
+import { isLearned } from '../lib/srs'
 
 /** 画像（スクショ・写真）から取り込む */
 export default function ImageImport() {
@@ -46,10 +49,14 @@ export default function ImageImport() {
       const image = await shrinkImage(file)
       const now = Date.now()
       const name = title.trim() || `画像 ${new Date(now).toLocaleDateString('ja-JP')}`
-      // 解説待ちにしておく。お手伝いプログラムが動いているパソコンが自動で解説を作る（このパソコンならすぐ）
-      const sourceId = await db.sources.add({ title: name, kind: 'image', lines: [], image, createdAt: now, aiStatus: 'pending' })
-      const deckId = await db.decks.add({ sourceId: sourceId!, title: name, range: [0, 0], createdAt: now })
-      runImageJobs()
+      const known = (await db.cards.toArray()).filter(isLearned).map((c) => c.k)
+      const aiPrompt = buildImagePrompt({ title: title.trim() || undefined, known })
+      // このパソコンでお手伝いプログラムが動いていれば、その場で解説を作る。
+      // そうでなければ（スマホなど）「解説待ち」にして、パソコンのお手伝いプログラムがクラウド経由で作る
+      const here = await helperAvailable()
+      const sourceId = (await db.sources.add({ title: name, kind: 'image', lines: [], image, createdAt: now, aiStatus: here ? 'running' : 'pending', aiPrompt }))!
+      const deckId = await db.decks.add({ sourceId, title: name, range: [0, 0], createdAt: now })
+      if (here) processImageSource(sourceId)
       nav(`/deck/${deckId}`)
     } catch (e) {
       setErr(`画像を読み込めませんでした（${(e as Error).message}）`)

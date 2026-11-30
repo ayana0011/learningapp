@@ -1,6 +1,6 @@
 import { useEffect } from 'react'
 import { addGeneratedCards, addWord, db } from '../db/db'
-import { helperAvailable, helperGenerate } from './helper'
+import { helperHealth, helperGenerate } from './helper'
 import { buildImagePrompt, extractImageReply, type ImageReply } from './image'
 import { isLearned } from './srs'
 import type { Deck, Source } from './types'
@@ -27,7 +27,7 @@ export async function processImageSource(sourceId: number) {
   await db.sources.update(sourceId, { aiStatus: 'running', aiError: undefined })
   try {
     const known = (await db.cards.toArray()).filter(isLearned).map((c) => c.k)
-    const text = await helperGenerate(buildImagePrompt({ title: source.title, known }), source.image)
+    const text = await helperGenerate(source.aiPrompt || buildImagePrompt({ title: source.title, known }), source.image)
     const reply = extractImageReply(text)
     if (!reply.items.length && !reply.note) throw new Error(`解説を読み取れませんでした: ${reply.errors[0] ?? ''}`)
     await saveImageReply(deck, source, reply)
@@ -44,7 +44,10 @@ export async function runImageJobs() {
   busy = true
   try {
     const pending = (await db.sources.where('kind').equals('image').toArray()).filter((s) => s.aiStatus === 'pending')
-    if (!pending.length || !(await helperAvailable())) return
+    if (!pending.length) return
+    const health = await helperHealth()
+    // お手伝いプログラムがクラウドに直接ログインしていれば、そちらが処理する（二重に作らない）
+    if (!health || health.cloud?.loggedIn) return
     for (const s of pending) await processImageSource(s.id!)
   } finally {
     busy = false

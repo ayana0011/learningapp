@@ -11,10 +11,11 @@ import { tmpdir } from 'node:os'
 import { dirname, join } from 'node:path'
 import { existsSync } from 'node:fs'
 import { fileURLToPath } from 'node:url'
+import { cloudLogin, cloudLogout, cloudStatus, processPending } from './cloud.mjs'
 
 const PORT = Number(process.env.PORT || 8787)
 const HOST = '127.0.0.1'
-const VERSION = 2
+const VERSION = 3
 const MODEL = process.env.CARD_MODEL || 'sonnet' // 使用量の少ない Sonnet を使う
 const TIMEOUT_MS = 6 * 60 * 1000
 const ALLOWED_ORIGINS = new Set([
@@ -155,9 +156,18 @@ const server = createServer((req, res) => {
     return res.end()
   }
 
-  if (req.method === 'GET' && req.url === '/health') return send(res, 200, { ok: true, version: VERSION, model: MODEL }, origin)
+  if (req.method === 'GET' && req.url === '/health') {
+    cloudStatus().then((cloud) => send(res, 200, { ok: true, version: VERSION, model: MODEL, cloud }, origin), () => send(res, 200, { ok: true, version: VERSION, model: MODEL, cloud: { loggedIn: false } }, origin))
+    return
+  }
 
-  const routes = { '/generate': (b) => enqueue(() => generate(b)), '/youtube': youtube }
+  const routes = {
+    '/generate': (b) => enqueue(() => generate(b)),
+    '/youtube': youtube,
+    // パスワードは保存しない（Supabase にログインして、もらった鍵だけ保存する）
+    '/cloud-login': async (b) => { const r = await cloudLogin(String(b.email || ''), String(b.password || '')); setTimeout(runCloud, 1000); return r },
+    '/cloud-logout': async () => { await cloudLogout(); return { ok: true } },
+  }
   if (req.method === 'POST' && routes[req.url]) {
     if (!/application\/json/.test(req.headers['content-type'] || '')) return send(res, 415, { error: 'JSON で送ってください' }, origin)
     let size = 0
@@ -173,6 +183,7 @@ const server = createServer((req, res) => {
       const started = Date.now()
       try {
         const r = await routes[req.url](body)
+        if (req.url.startsWith('/cloud')) return send(res, 200, r, origin)
         console.log(`✓ ${new Date().toLocaleTimeString()} ${Math.round((Date.now() - started) / 1000)}秒${req.url === '/youtube' ? `（YouTube 字幕 ${r.lines.length} 行）` : body.image ? '（画像）' : ''}`)
         send(res, 200, r, origin)
       } catch (e) {
@@ -190,4 +201,11 @@ const server = createServer((req, res) => {
 if (process.argv[1] === fileURLToPath(import.meta.url)) server.listen(PORT, HOST, () => {
   console.log(`フレーズ暗記のお手伝いプログラムが動いています: http://${HOST}:${PORT}（モデル: ${MODEL}）`)
   console.log('アプリの「Claude Code で自動作成」が使えます。止めるときは Ctrl+C')
+  // スマホで入れた「解説待ち」の画像を、1分ごとにクラウドへ見に行く
+  runCloud()
+  setInterval(runCloud, 60 * 1000)
 })
+
+function runCloud() {
+  return processPending((prompt, image) => enqueue(() => generate({ prompt, image })))
+}
