@@ -1,7 +1,8 @@
 import { useLiveQuery } from 'dexie-react-hooks'
-import { useEffect, useMemo, useState } from 'react'
+import { useEffect, useMemo, useRef, useState } from 'react'
 import { db } from '../db/db'
-import { saveImageReply } from '../lib/imageJobs'
+import { processImageSource, saveImageReply } from '../lib/imageJobs'
+import { useNavigate } from 'react-router-dom'
 import { buildImagePrompt, copyImage, extractImageReply } from '../lib/image'
 import { isLearned } from '../lib/srs'
 import type { Deck, Source } from '../lib/types'
@@ -30,6 +31,16 @@ export default function ImageMake({ deck, source, helper }: { deck: Deck; source
     setUrl(u)
     return () => URL.revokeObjectURL(u)
   }, [source.image])
+
+  // パソコンでお手伝いプログラムが動いていて、まだ解説がなければ、開いただけで自動で作ってデッキに戻る
+  const nav = useNavigate()
+  const started = useRef(false)
+  useEffect(() => {
+    if (!helper || started.current || source.note || source.aiStatus === 'running' || source.aiStatus === 'done') return
+    started.current = true
+    processImageSource(source.id!)
+    nav(`/deck/${deck.id}`)
+  }, [helper, source.note, source.aiStatus, source.id, deck.id, nav])
 
   async function doCopyImage() {
     setCopyErr('')
