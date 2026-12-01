@@ -21,6 +21,7 @@ export default function ImageMake({ deck, source, helper }: { deck: Deck; source
   const [allWords, setAllWords] = useState(true)
   const [msg, setMsg] = useState('')
   const [busy, setBusy] = useState(false)
+  const phone = /iPhone|iPad|Android/i.test(navigator.userAgent)
   const parsed = useMemo(() => (reply.trim() ? extractImageReply(reply) : null), [reply])
 
   useEffect(() => {
@@ -72,6 +73,15 @@ export default function ImageMake({ deck, source, helper }: { deck: Deck; source
       )}
       <HelperHint ok={helper} />
 
+      {phone && !source.note && (
+        <div className="card space-y-1 text-sm">
+          <p>📱 スマホで入れた画像は、<b>何もしなくて大丈夫</b>です。パソコンのお手伝いプログラムが自動で解説とカードを作って、このデッキに届けます（パソコンの電源が入っていれば1〜2分）。</p>
+          <p className="text-stone-500">下のコピー手順は、パソコンが使えないときに自分で claude.ai に聞く場合だけ使います。</p>
+        </div>
+      )}
+
+      <details className="space-y-3" open={!phone && !helper}>
+      <summary className="cursor-pointer text-sm text-stone-500">✋ 自分で claude.ai に聞いて作る（手動）</summary>
       <ol className="card list-decimal space-y-1 pl-8 text-sm">
         <li><a className="text-rose-600 underline" href="https://claude.ai/new" target="_blank" rel="noreferrer">claude.ai</a> を開く（モデルは Sonnet で十分です）</li>
         <li>「画像をコピー」→ claude.ai の入力欄に貼り付け（⌘V）</li>
@@ -118,6 +128,7 @@ export default function ImageMake({ deck, source, helper }: { deck: Deck; source
         </div>
         {msg && <p className="text-sm text-emerald-700 dark:text-emerald-400">{msg}</p>}
       </section>
+      </details>
     </>
   )
 }
