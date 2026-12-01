@@ -16,7 +16,7 @@ import { cloudLogin, cloudLogout, cloudStatus, processPending } from './cloud.mj
 const PORT = Number(process.env.PORT || 8787)
 const HOST = '127.0.0.1'
 const VERSION = 3
-const MODEL = process.env.CARD_MODEL || 'sonnet' // 使用量の少ない Sonnet を使う
+const MODEL = process.env.CARD_MODEL || 'claude-sonnet-5-5' // 使用量の少ない Sonnet（「sonnet」だと古い Claude Code が終了済みのモデルを選ぶので、名前を直接指定）
 const TIMEOUT_MS = 6 * 60 * 1000
 const ALLOWED_ORIGINS = new Set([
   'https://ayana0011.github.io',
